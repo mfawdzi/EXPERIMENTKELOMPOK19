@@ -47,6 +47,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </div>
 
 <button id="unduh" disabled>Unduh ZIP foto</button>
+<button id="bagi" class="sec" style="margin-top:10px" hidden>Bagikan ZIP ke WhatsApp</button>
 <button id="hapus" class="sec" style="margin-top:10px">Hapus semua foto di HP ini</button>
 <div id="msg"></div>
 <p class="priv">Setelah ZIP terunduh, kirim berkasnya ke ketua kelompok lewat chat pribadi sebagai Dokumen/File, bukan di grup.</p>
@@ -73,15 +74,15 @@ async function hapusId(id){items=items.filter(i=>i.id!==id);if(U.has(id)){URL.re
 const url=it=>{if(!U.has(it.id))U.set(it.id,URL.createObjectURL(it.blob));return U.get(it.id)};
 
 const riw=()=>{let a=[];try{a=JSON.parse(lsGet("rl")||"[]")}catch(e){}return [...new Set([...items.map(i=>i.lokasi),...a])].filter(Boolean).slice(0,30)};
-const LINK="https://claude.ai/artifact/7EdZB77svyeP3maq68dkf7";
+const JEDA=30*60*1000;let tmr=null,minSisa=0;
+function jadwalUlang(ms){clearTimeout(tmr);tmr=setTimeout(function t(){if(document.activeElement&&document.activeElement.tagName==="INPUT"){tmr=setTimeout(t,5000);return}render()},Math.min(ms+500,60000))}
 const dalamApp=()=>{const u=navigator.userAgent||"";return /; wv\)|WhatsApp|FBAN|FBAV|Instagram|Line\//i.test(u)||(/iPhone|iPad/.test(u)&&!/Safari\//.test(u))};
 function peringatan(t,salin,info){
   const d=document.createElement("div");d.className="warn";d.textContent=t;
   if(info){d.style.background="#dcfce7";d.style.color="#14532d"}
   if(salin){
-    const b=document.createElement("button");b.textContent="Salin tautan untuk dibuka di Chrome atau Safari";b.style.marginTop="8px";
-    b.onclick=async()=>{try{await navigator.clipboard.writeText(LINK);b.textContent="Tautan tersalin. Tempel di Chrome atau Safari."}catch(e){b.textContent=LINK}};
-    d.append(b);
+    const s=document.createElement("div");s.style.marginTop="6px";s.textContent="Caranya: ketuk titik tiga atau ikon bagikan di pojok layar, lalu pilih Buka di browser (Chrome atau Safari).";
+    d.append(s);
   }
   $("warn").append(d);
 }
@@ -90,7 +91,7 @@ function render(){
   if(dalamApp())peringatan("Halaman ini terbuka di dalam aplikasi lain (misalnya WhatsApp). Aplikasi itu bisa memblokir kamera, penyimpanan foto, atau unduhan, dan hal itu tidak bisa diubah dari halaman ini. Buka di Chrome atau Safari agar semuanya berfungsi.",true);
   if(!db)peringatan("Penyimpanan browser tidak tersedia di tampilan ini. Foto hanya bertahan selama halaman terbuka, jadi unduh ZIP sebelum menutupnya, atau buka tautan di Chrome atau Safari.",false);
   if(db)peringatan("Tersimpan di HP ini: "+items.length+" foto"+(tetap?" (penyimpanan permanen aktif)":"")+". Foto, lokasi, dan nama tetap ada walau halaman ditutup, kecuali data browser dihapus atau Anda memakai mode penyamaran.",false,true);
-  const box=$("list");box.textContent="";
+  const box=$("list");box.textContent="";minSisa=0;
   let dlist=$("dl");if(!dlist){dlist=document.createElement("datalist");dlist.id="dl";document.body.append(dlist)}
   dlist.textContent="";riw().forEach(x=>{const o=document.createElement("option");o.value=x;dlist.append(o)});
   KOND.forEach(c=>{
@@ -99,7 +100,7 @@ function render(){
     const card=document.createElement("div");card.className="card";
     const h=document.createElement("h2");h.append(document.createTextNode(c.t));
     const cnt=document.createElement("span");cnt.className="cnt"+(arr.length>=c.n?" ok":"");cnt.textContent=arr.length+"/"+c.n;h.append(cnt);card.append(h);
-    const p=document.createElement("p");p.textContent=c.d;card.append(p);
+    const p=document.createElement("p");p.textContent=c.d+(c.n>1?" Jeda minimal 30 menit antar foto.":"");card.append(p);
     const rows=document.createElement("div");rows.className="rows";
     arr.forEach((it,i)=>{
       const r=document.createElement("div");r.className="row";
@@ -113,18 +114,21 @@ function render(){
     const lb=document.createElement("label");lb.className="f";lb.textContent="Lokasi foto berikutnya";
     const li=document.createElement("input");li.type="text";li.setAttribute("list","dl");li.className="lk";li.placeholder="contoh: kamar, teras, ruang tamu";li.value=lok[c.k];
     const full=c.n>1&&arr.length>=c.n;
+    const sisa=c.n>1&&!full?Math.max(0,JEDA-(Date.now()-arr.reduce((m,i)=>Math.max(m,i.s||i.t),0))):0;
+    if(sisa>0)minSisa=minSisa?Math.min(minSisa,sisa):sisa;
     const b=document.createElement("button");b.className="sec";
-    b.textContent=full?"Foto sudah lengkap":(c.n===1&&arr.length?"Ganti foto":"Ambil foto");
-    const set=()=>{b.disabled=full||!(lok[c.k]||"").trim()};
+    b.textContent=full?"Foto sudah lengkap":sisa>0?"Tunggu "+Math.ceil(sisa/60000)+" menit lagi":(c.n===1&&arr.length?"Ganti foto":"Ambil foto");
+    const set=()=>{b.disabled=full||sisa>0||!(lok[c.k]||"").trim()};
     li.oninput=()=>{lok[c.k]=li.value;set()};set();
     const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.setAttribute("capture","user");inp.hidden=true;
     inp.onchange=async function(){
       const f=this.files[0];this.value="";if(!f)return;
       const lk=(lok[c.k]||"").trim();if(!lk)return;
+      if(c.n>1&&Date.now()-arr.reduce((m,i)=>Math.max(m,i.s||i.t),0)<JEDA){$("msg").textContent="Tunggu 30 menit dari foto terakhir pada kondisi ini.";return}
       try{
         const blob=await keJpeg(f),d=new Date(f.lastModified>0?f.lastModified:Date.now());
         if(c.n===1)for(const o of arr)await hapusId(o.id);
-        await simpan({id:c.k+"-"+d.getTime()+"-"+Math.random().toString(36).slice(2,6),k:c.k,t:d.getTime(),tgl:d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()),jam:p2(d.getHours())+":"+p2(d.getMinutes()),lokasi:lk,blob});
+        await simpan({id:c.k+"-"+d.getTime()+"-"+Math.random().toString(36).slice(2,6),k:c.k,t:d.getTime(),s:Date.now(),tgl:d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()),jam:p2(d.getHours())+":"+p2(d.getMinutes()),lokasi:lk,blob});
         lsSet("lok:"+c.k,lk);lsSet("rl",JSON.stringify(riw()));$("msg").textContent="";
       }catch(e){$("msg").textContent="Foto tidak dapat dibaca, coba ambil lagi."}
       render();
@@ -133,10 +137,11 @@ function render(){
     const inp2=document.createElement("input");inp2.type="file";inp2.accept="image/*";inp2.hidden=true;inp2.onchange=inp.onchange;
     const g=document.createElement("button");g.className="sec";g.style.marginTop="8px";g.textContent="Atau pilih dari galeri";
     g.onclick=()=>inp2.click();
-    const set2=()=>{g.disabled=full||!(lok[c.k]||"").trim()};
+    const set2=()=>{g.disabled=full||sisa>0||!(lok[c.k]||"").trim()};
     li.oninput=()=>{lok[c.k]=li.value;set();set2()};set2();
     card.append(lb,li,b,g,inp,inp2);box.append(card);
   });
+  if(minSisa>0)jadwalUlang(minSisa);
   cek();
 }
 
@@ -163,14 +168,16 @@ $("unduh").onclick=async()=>{
     }));
     zip.file("metadata.csv","\uFEFF"+csv);
     const blob=await zip.generateAsync({type:"blob"});
-    let dl=null;try{dl=window.claude?await window.claude.use("downloads"):null}catch(e){}
-    if(dl){try{await dl.save({filename:"foto_"+n+".zip",data:blob});msg.textContent="ZIP tersimpan. Foto di halaman ini tetap tersimpan. Sekarang kirim berkasnya ke ketua kelompok.";return}catch(e){if(e&&e.code==="declined"){msg.textContent="Unduhan dibatalkan.";return}}}
-    const file=new File([blob],"foto_"+n+".zip",{type:"application/zip"});
-    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Foto eksperimen "+n});msg.textContent="ZIP dibagikan. Pilih chat ketua kelompok.";return}
-    msg.textContent="Unduhan dan berbagi berkas diblokir di tampilan ini. Buka tautan di Chrome atau Safari, lalu unduh ZIP-nya.";
-  }catch(e){msg.textContent=e&&(e.code==="declined"||e.name==="AbortError")?"Dibatalkan.":"Gagal membuat ZIP, coba lagi."}
+    zipFile=new File([blob],"foto_"+n+".zip",{type:"application/zip"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=zipFile.name;a.style.display="none";document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    $("bagi").hidden=!(navigator.canShare&&navigator.canShare({files:[zipFile]}));
+    msg.textContent="ZIP diunduh. Foto di halaman ini tetap tersimpan. Kirim berkasnya ke ketua kelompok.";
+  }catch(e){msg.textContent="Gagal membuat ZIP, coba lagi."}
 };
 
+let zipFile=null;
+$("bagi").onclick=async()=>{try{await navigator.share({files:[zipFile],title:"Foto eksperimen"});$("msg").textContent="ZIP dibagikan. Pilih chat ketua kelompok."}catch(e){if(!(e&&e.name==="AbortError"))$("msg").textContent="Berbagi berkas gagal. Gunakan berkas ZIP yang sudah diunduh."}};
 let yakin=false;
 $("hapus").onclick=async()=>{
   const t="Hapus semua foto di HP ini";
