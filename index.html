@@ -23,14 +23,22 @@ input[type=text]{width:100%;padding:12px;border:1px solid var(--bd);border-radiu
 button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 16px;background:var(--ac);color:#fff;width:100%;cursor:pointer}
 button:disabled{opacity:.45;cursor:not-allowed}
 .sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
-.rows{margin-bottom:10px}.row{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--bd)}.row img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none}.row div{flex:1;min-width:0;font-size:.85rem}.row div span{color:var(--mu);display:block;overflow-wrap:anywhere}.row b{flex:none;width:30px;height:30px;border-radius:50%;background:#dc2626;color:#fff;text-align:center;line-height:30px;cursor:pointer}.lk{margin-bottom:8px}.warn{background:#fef3c7;color:#78350f;border-radius:10px;padding:10px;font-size:.88rem;margin-bottom:12px}
+.gap{margin-top:8px}
+.rows{margin-bottom:10px}.row{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--bd)}.row img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none}.row div{flex:1;min-width:0;font-size:.85rem}.row div span{color:var(--mu);display:block;overflow-wrap:anywhere}.row b{flex:none;width:30px;height:30px;border-radius:50%;background:#dc2626;color:#fff;text-align:center;line-height:30px;cursor:pointer}.lk{margin-bottom:8px}
+.warn{background:#fef3c7;color:#78350f;border-radius:10px;padding:12px;font-size:.88rem;margin-bottom:12px}
+.warn b{display:block;margin-bottom:4px}
+.warn button{margin-top:8px;background:#78350f;color:#fff}
 .ck{display:flex;gap:10px;align-items:flex-start;font-size:.92rem}
 .ck input{margin-top:5px;width:18px;height:18px}
 #msg{margin-top:10px;font-size:.92rem}
 .priv{font-size:.85rem;color:var(--mu)}
+#hasil{display:none;margin-top:12px}
+#hasil a{display:block;padding:6px 0;font-size:.88rem;color:var(--ac);overflow-wrap:anywhere}
 </style></head><body><main>
 <h1>Foto Eksperimen</h1>
 <p class="sub">Kelompok 19 · Dasar Keamanan Komputer · Biometrik</p>
+
+<div id="warn"></div>
 
 <div class="card">
 <label class="f" for="nama">Nama panggilan</label>
@@ -38,18 +46,25 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div class="hint">Huruf kecil dan angka saja, tanpa spasi atau garis bawah.</div>
 </div>
 
-<div id="warn"></div>
 <div id="list"></div>
 
 <div class="card">
 <label class="ck"><input id="setuju" type="checkbox"><span>Saya setuju foto wajah saya dipakai hanya untuk tugas eksperimen ini.</span></label>
-<p class="priv" style="margin:8px 0 0">Foto tidak diunggah ke server mana pun. Foto tersimpan di browser HP ini, jadi tetap ada walau halaman ditutup, sampai Anda menghapusnya. Tanggal dan jam tiap foto dicatat otomatis; isi lokasi sebelum memotret.</p>
+<p class="priv" style="margin:8px 0 0">Foto tidak diunggah ke server mana pun. Foto tersimpan di browser tempat Anda membuka halaman ini, dan tidak terlihat dari aplikasi atau browser lain. Karena itu, ambil semua foto dan unduh dari satu tempat yang sama. Tanggal dan jam tiap foto dicatat otomatis; isi lokasi sebelum memotret.</p>
 </div>
 
-<button id="unduh" disabled>Unduh ZIP foto</button>
-<button id="hapus" class="sec" style="margin-top:10px">Hapus semua foto di HP ini</button>
+<button id="siap" disabled>Siapkan ZIP foto</button>
+<div id="hasil" class="card">
+<p class="priv" style="margin-top:0">ZIP siap. Pilih salah satu cara di bawah.</p>
+<button id="bShare" class="gap" style="display:none">Bagikan ZIP (langsung ke WhatsApp dll.)</button>
+<button id="bDl" class="sec gap">Unduh ZIP</button>
+<button id="bShare2" class="sec gap" style="display:none">Bagikan foto satu per satu tanpa ZIP</button>
+<p class="priv gap">Kalau semua tombol di atas gagal, ketuk tautan di bawah satu per satu untuk menyimpan tiap foto. Di iPhone, tekan lama gambar di kartu foto lalu pilih Simpan.</p>
+<div id="tautan"></div>
+</div>
+<button id="hapus" class="sec gap">Hapus semua foto di HP ini</button>
 <div id="msg"></div>
-<p class="priv">Setelah ZIP terunduh, kirim berkasnya ke ketua kelompok lewat chat pribadi sebagai Dokumen/File, bukan di grup.</p>
+<p class="priv">Setelah terkirim, kirim berkasnya ke ketua kelompok lewat chat pribadi sebagai Dokumen/File, bukan di grup.</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
@@ -64,7 +79,10 @@ const p2=n=>String(n).padStart(2,"0");
 const nm=()=>$("nama").value.toLowerCase().replace(/[^a-z0-9]/g,"");
 const lsGet=k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
-let db=null,items=[];const U=new Map(),lok={};
+const UA=navigator.userAgent||"";
+const IOS=/iPhone|iPad|iPod/.test(UA),ANDROID=/Android/.test(UA);
+const INAPP=/FBAN|FBAV|Instagram|Line\/|MicroMessenger|Telegram|WhatsApp|TikTok|Snapchat|GSA\/|; wv\)/i.test(UA)||(IOS&&!/Safari\//.test(UA));
+let db=null,items=[],zipFile=null,semuaFile=[];const U=new Map(),lok={};
 const rq=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const st=m=>db.transaction("foto",m).objectStore("foto");
 function bukaDB(){return new Promise(res=>{try{const r=indexedDB.open("foto19",1);r.onupgradeneeded=()=>r.result.createObjectStore("foto",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null)}catch(e){res(null)}})}
@@ -72,8 +90,35 @@ async function simpan(it){items.push(it);if(db){try{await rq(st("readwrite").put
 async function hapusId(id){items=items.filter(i=>i.id!==id);if(U.has(id)){URL.revokeObjectURL(U.get(id));U.delete(id)}if(db){try{await rq(st("readwrite").delete(id))}catch(e){}}}
 const url=it=>{if(!U.has(it.id))U.set(it.id,URL.createObjectURL(it.blob));return U.get(it.id)};
 
+async function salin(){
+  const u=location.href.split("#")[0];
+  try{await navigator.clipboard.writeText(u);$("msg").textContent="Tautan disalin. Tempel di Chrome atau Safari.";}
+  catch(e){window.prompt("Salin tautan ini lalu buka di Chrome atau Safari:",u)}
+}
+function bukaChrome(){
+  const l=location;
+  l.href="intent://"+l.host+l.pathname+l.search+"#Intent;scheme=https;package=com.android.chrome;end";
+}
+function peringatan(){
+  const w=$("warn");w.textContent="";
+  if(INAPP){
+    const d=document.createElement("div");d.className="warn";
+    const b=document.createElement("b");b.textContent="Anda membuka halaman ini di dalam aplikasi lain";
+    const t=document.createElement("span");
+    t.textContent=IOS
+      ?"Browser di dalam WhatsApp/Telegram sering memblokir kamera dan unduhan. Disarankan buka di Safari: ketuk ikon kompas atau titik tiga, lalu pilih Buka di Safari. Foto tidak berpindah antar browser, jadi ambil semua foto di satu tempat saja."
+      :"Browser di dalam WhatsApp/Telegram sering memblokir kamera dan unduhan. Disarankan buka di Chrome. Foto tidak berpindah antar browser, jadi ambil semua foto di satu tempat saja.";
+    d.append(b,t);
+    if(ANDROID){const x=document.createElement("button");x.textContent="Buka di Chrome";x.onclick=bukaChrome;d.append(x)}
+    const y=document.createElement("button");y.textContent="Salin tautan";y.onclick=salin;d.append(y);
+    w.append(d);
+  }
+  if(!db){const d=document.createElement("div");d.className="warn";d.textContent="Penyimpanan browser tidak tersedia di tampilan ini. Foto hanya bertahan selama halaman terbuka, jadi siapkan dan kirim ZIP sebelum menutupnya, atau buka tautan di Chrome atau Safari.";w.append(d)}
+}
+
 function render(){
-  $("warn").innerHTML=db?"":'<div class="warn">Penyimpanan browser tidak tersedia di tampilan ini. Foto hanya bertahan selama halaman terbuka, jadi unduh ZIP sebelum menutupnya, atau buka tautan di Chrome atau Safari.</div>';
+  zipFile=null;semuaFile=[];$("hasil").style.display="none";
+  peringatan();
   const box=$("list");box.textContent="";
   KOND.forEach(c=>{
     const arr=items.filter(i=>i.k===c.k).sort((a,b)=>a.t-b.t);
@@ -85,7 +130,7 @@ function render(){
     const rows=document.createElement("div");rows.className="rows";
     arr.forEach((it,i)=>{
       const r=document.createElement("div");r.className="row";
-      const im=document.createElement("img");im.src=url(it);
+      const im=document.createElement("img");im.src=url(it);im.alt="Foto "+(i+1);
       const tx=document.createElement("div");tx.textContent="Foto "+(i+1);
       const sp=document.createElement("span");sp.textContent=it.tgl+" "+it.jam+" · "+it.lokasi;tx.append(sp);
       const x=document.createElement("b");x.textContent="×";x.onclick=async()=>{await hapusId(it.id);render()};
@@ -96,55 +141,90 @@ function render(){
     const li=document.createElement("input");li.type="text";li.className="lk";li.placeholder="contoh: kamar, teras, ruang tamu";li.value=lok[c.k];
     const full=c.n>1&&arr.length>=c.n;
     const b=document.createElement("button");b.className="sec";
-    b.textContent=full?"Foto sudah lengkap":(c.n===1&&arr.length?"Ganti foto":"Ambil foto");
-    const set=()=>{b.disabled=full||!(lok[c.k]||"").trim()};
+    b.textContent=full?"Foto sudah lengkap":(c.n===1&&arr.length?"Ganti foto (kamera depan)":"Ambil foto (kamera depan)");
+    const b2=document.createElement("button");b2.className="sec gap";
+    b2.textContent="Kamera tidak terbuka? Pilih dari kamera/galeri";
+    const set=()=>{const off=full||!(lok[c.k]||"").trim();b.disabled=off;b2.disabled=off};
     li.oninput=()=>{lok[c.k]=li.value;set()};set();
-    const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.setAttribute("capture","user");inp.hidden=true;
-    inp.onchange=async()=>{
-      const f=inp.files[0];inp.value="";if(!f)return;
+    const proses=async e=>{
+      const el=e.target,f=el.files[0];el.value="";if(!f)return;
       const lk=(lok[c.k]||"").trim();if(!lk)return;
       try{
         const blob=await keJpeg(f),d=new Date();
         if(c.n===1)for(const o of arr)await hapusId(o.id);
         await simpan({id:c.k+"-"+d.getTime(),k:c.k,t:d.getTime(),tgl:d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()),jam:p2(d.getHours())+":"+p2(d.getMinutes()),lokasi:lk,blob});
         lsSet("lok:"+c.k,lk);$("msg").textContent="";
-      }catch(e){$("msg").textContent="Foto tidak dapat dibaca, coba ambil lagi."}
+      }catch(err){$("msg").textContent="Foto tidak dapat dibaca, coba ambil lagi."}
       render();
     };
-    b.onclick=()=>inp.click();
-    card.append(lb,li,b,inp);box.append(card);
+    const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.setAttribute("capture","user");inp.hidden=true;inp.onchange=proses;
+    const inp2=document.createElement("input");inp2.type="file";inp2.accept="image/*";inp2.hidden=true;inp2.onchange=proses;
+    b.onclick=()=>inp.click();b2.onclick=()=>inp2.click();
+    card.append(lb,li,b,b2,inp,inp2);box.append(card);
   });
   cek();
 }
 
 async function keJpeg(file){
-  const bmp=await createImageBitmap(file,{imageOrientation:"from-image"});
-  const s=Math.min(1,1280/Math.max(bmp.width,bmp.height));
-  const cv=document.createElement("canvas");cv.width=Math.round(bmp.width*s);cv.height=Math.round(bmp.height*s);
-  cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
-  return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(),"image/jpeg",0.92));
+  let src;
+  try{src=await createImageBitmap(file,{imageOrientation:"from-image"})}
+  catch(e){
+    src=await new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);ok(im)};im.onerror=()=>no(new Error("img"));im.src=u});
+  }
+  const w=src.width||src.naturalWidth,h=src.height||src.naturalHeight;
+  const s=Math.min(1,1280/Math.max(w,h));
+  const cv=document.createElement("canvas");cv.width=Math.round(w*s);cv.height=Math.round(h*s);
+  cv.getContext("2d").drawImage(src,0,0,cv.width,cv.height);
+  return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("blob")),"image/jpeg",0.92));
 }
 const n_=k=>items.filter(i=>i.k===k).length;
-function cek(){$("unduh").disabled=!(nm().length>=2&&$("setuju").checked&&KOND.every(c=>n_(c.k)>=1))}
+function cek(){$("siap").disabled=!(nm().length>=2&&$("setuju").checked&&KOND.every(c=>n_(c.k)>=1))}
 $("nama").oninput=()=>{lsSet("nama",$("nama").value);cek()};
 $("setuju").onchange=()=>{lsSet("setuju",$("setuju").checked?"1":"0");cek()};
 
-$("unduh").onclick=async()=>{
+$("siap").onclick=async()=>{
   const n=nm(),msg=$("msg");msg.textContent="Menyiapkan ZIP…";
   try{
     const zip=new JSZip(),q=s=>'"'+String(s).replace(/"/g,'""')+'"';
     let csv="berkas,anggota,kondisi,tanggal,jam,lokasi\n";
+    const fl=[];
     KOND.forEach(c=>items.filter(i=>i.k===c.k).sort((a,b)=>a.t-b.t).forEach((it,i)=>{
       const f=c.k==="referensi"?"referensi/"+n+".jpg":c.k+"/"+n+"_"+(i+1)+".jpg";
       zip.file(f,it.blob);csv+=[f,n,c.k,it.tgl,it.jam,q(it.lokasi)].join(",")+"\n";
+      const flat=c.k==="referensi"?n+"_referensi.jpg":n+"_"+c.k+"_"+(i+1)+".jpg";
+      fl.push(new File([it.blob],flat,{type:"image/jpeg"}));
     }));
     zip.file("metadata.csv","\uFEFF"+csv);
     const blob=await zip.generateAsync({type:"blob"});
-    const dl=window.claude?await window.claude.use("downloads"):null;
-    if(!dl){msg.textContent="Unduhan tidak tersedia di tampilan ini. Buka tautan ini di browser HP (Chrome atau Safari).";return}
-    await dl.save({filename:"foto_"+n+".zip",data:blob});
-    msg.textContent="ZIP tersimpan. Sekarang kirim berkasnya ke ketua kelompok.";
-  }catch(e){msg.textContent=e&&e.code==="declined"?"Unduhan dibatalkan.":"Gagal membuat ZIP, coba lagi."}
+    zipFile=new File([blob],"foto_"+n+".zip",{type:"application/zip"});
+    fl.push(new File(["\uFEFF"+csv],n+"_metadata.csv",{type:"text/csv"}));
+    semuaFile=fl;
+    $("hasil").style.display="block";
+    const can=f=>{try{return !!(navigator.canShare&&navigator.canShare({files:f}))}catch(e){return false}};
+    $("bShare").style.display=can([zipFile])?"block":"none";
+    $("bShare2").style.display=can(semuaFile)?"block":"none";
+    const t=$("tautan");t.textContent="";
+    fl.forEach(f=>{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;a.textContent="Simpan "+f.name;t.append(a)});
+    msg.textContent="";
+    $("hasil").scrollIntoView({behavior:"smooth",block:"nearest"});
+  }catch(e){msg.textContent="Gagal membuat ZIP, coba lagi."}
+};
+async function bagikan(files,ok){
+  try{await navigator.share({files});$("msg").textContent=ok}
+  catch(e){$("msg").textContent=e&&e.name==="AbortError"?"Dibatalkan.":"Menu Bagikan gagal. Coba tombol Unduh ZIP."}
+}
+$("bShare").onclick=()=>zipFile&&bagikan([zipFile],"ZIP dibagikan. Pastikan terkirim ke ketua kelompok.");
+$("bShare2").onclick=()=>semuaFile.length&&bagikan(semuaFile,"Foto dibagikan. Pastikan semua terkirim ke ketua kelompok.");
+$("bDl").onclick=async()=>{
+  if(!zipFile)return;const msg=$("msg");
+  try{
+    let dl=null;try{dl=window.claude?await window.claude.use("downloads"):null}catch(e){}
+    if(dl){await dl.save({filename:zipFile.name,data:zipFile});msg.textContent="ZIP tersimpan. Sekarang kirim berkasnya ke ketua kelompok."}
+    else{
+      const a=document.createElement("a");a.href=URL.createObjectURL(zipFile);a.download=zipFile.name;document.body.append(a);a.click();a.remove();
+      msg.textContent="Unduhan dimulai. Jika tidak ada berkas yang muncul, pakai tombol Bagikan atau tautan Simpan di bawah.";
+    }
+  }catch(e){msg.textContent=e&&e.code==="declined"?"Unduhan dibatalkan.":"Unduhan gagal. Coba tombol Bagikan atau tautan Simpan."}
 };
 
 let yakin=false;
@@ -159,6 +239,7 @@ $("hapus").onclick=async()=>{
 (async()=>{
   $("nama").value=lsGet("nama");$("setuju").checked=lsGet("setuju")==="1";
   db=await bukaDB();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
   if(db){try{items=await rq(st("readonly").getAll())}catch(e){items=[]}}
   render();
 })();
