@@ -23,10 +23,7 @@ input[type=text]{width:100%;padding:12px;border:1px solid var(--bd);border-radiu
 button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 16px;background:var(--ac);color:#fff;width:100%;cursor:pointer}
 button:disabled{opacity:.45;cursor:not-allowed}
 .sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
-.th{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.th div{position:relative;width:64px;height:64px}
-.th img{width:100%;height:100%;object-fit:cover;border-radius:8px;border:1px solid var(--bd)}
-.th b{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;background:#dc2626;color:#fff;font-size:13px;line-height:22px;text-align:center;cursor:pointer}
+.rows{margin-bottom:10px}.row{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--bd)}.row img{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:none}.row div{flex:1;min-width:0;font-size:.85rem}.row div span{color:var(--mu);display:block;overflow-wrap:anywhere}.row b{flex:none;width:30px;height:30px;border-radius:50%;background:#dc2626;color:#fff;text-align:center;line-height:30px;cursor:pointer}.lk{margin-bottom:8px}.warn{background:#fef3c7;color:#78350f;border-radius:10px;padding:10px;font-size:.88rem;margin-bottom:12px}
 .ck{display:flex;gap:10px;align-items:flex-start;font-size:.92rem}
 .ck input{margin-top:5px;width:18px;height:18px}
 #msg{margin-top:10px;font-size:.92rem}
@@ -41,14 +38,16 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <div class="hint">Huruf kecil dan angka saja, tanpa spasi atau garis bawah.</div>
 </div>
 
+<div id="warn"></div>
 <div id="list"></div>
 
 <div class="card">
 <label class="ck"><input id="setuju" type="checkbox"><span>Saya setuju foto wajah saya dipakai hanya untuk tugas eksperimen ini.</span></label>
-<p class="priv" style="margin:8px 0 0">Foto tidak diunggah ke server mana pun. Semuanya tetap di HP Anda sampai Anda sendiri mengirim berkas ZIP ke ketua kelompok.</p>
+<p class="priv" style="margin:8px 0 0">Foto tidak diunggah ke server mana pun. Foto tersimpan di browser HP ini, jadi tetap ada walau halaman ditutup, sampai Anda menghapusnya. Tanggal dan jam tiap foto dicatat otomatis; isi lokasi sebelum memotret.</p>
 </div>
 
 <button id="unduh" disabled>Unduh ZIP foto</button>
+<button id="hapus" class="sec" style="margin-top:10px">Hapus semua foto di HP ini</button>
 <div id="msg"></div>
 <p class="priv">Setelah ZIP terunduh, kirim berkasnya ke ketua kelompok lewat chat pribadi sebagai Dokumen/File, bukan di grup.</p>
 </main>
@@ -56,45 +55,64 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <script>
 const KOND=[
  {k:"referensi",t:"1. Foto referensi",d:"Wajah lurus ke kamera, cahaya terang, tanpa masker. Cukup 1 foto.",n:1},
- {k:"normal",t:"2. Kondisi terang",d:"Cahaya terang, wajah lurus, ekspresi sedikit berbeda tiap foto.",n:5},
- {k:"redup",t:"3. Kondisi gelap",d:"Matikan lampu, cahaya hanya dari layar atau jendela.",n:5},
- {k:"masker",t:"4. Memakai masker",d:"Cahaya terang, wajah lurus, pakai masker.",n:5}
+ {k:"normal",t:"2. Kondisi terang",d:"Cahaya terang, wajah lurus. Ambil tiap foto di waktu atau tempat berbeda.",n:5},
+ {k:"redup",t:"3. Kondisi gelap",d:"Matikan lampu, cahaya hanya dari layar atau jendela. Variasikan waktu atau tempat.",n:5},
+ {k:"masker",t:"4. Memakai masker",d:"Cahaya terang, wajah lurus, pakai masker. Variasikan waktu atau tempat.",n:5}
 ];
-const data={referensi:[],normal:[],redup:[],masker:[]};
 const $=id=>document.getElementById(id);
+const p2=n=>String(n).padStart(2,"0");
 const nm=()=>$("nama").value.toLowerCase().replace(/[^a-z0-9]/g,"");
+const lsGet=k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let db=null,items=[];const U=new Map(),lok={};
+const rq=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const st=m=>db.transaction("foto",m).objectStore("foto");
+function bukaDB(){return new Promise(res=>{try{const r=indexedDB.open("foto19",1);r.onupgradeneeded=()=>r.result.createObjectStore("foto",{keyPath:"id"});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null)}catch(e){res(null)}})}
+async function simpan(it){items.push(it);if(db){try{await rq(st("readwrite").put(it))}catch(e){}}}
+async function hapusId(id){items=items.filter(i=>i.id!==id);if(U.has(id)){URL.revokeObjectURL(U.get(id));U.delete(id)}if(db){try{await rq(st("readwrite").delete(id))}catch(e){}}}
+const url=it=>{if(!U.has(it.id))U.set(it.id,URL.createObjectURL(it.blob));return U.get(it.id)};
 
 function render(){
+  $("warn").innerHTML=db?"":'<div class="warn">Penyimpanan browser tidak tersedia di tampilan ini. Foto hanya bertahan selama halaman terbuka, jadi unduh ZIP sebelum menutupnya, atau buka tautan di Chrome atau Safari.</div>';
   const box=$("list");box.textContent="";
   KOND.forEach(c=>{
-    const arr=data[c.k],card=document.createElement("div");card.className="card";
-    const h=document.createElement("h2");
-    h.append(document.createTextNode(c.t));
-    const cnt=document.createElement("span");cnt.className="cnt"+(arr.length>=c.n?" ok":"");
-    cnt.textContent=arr.length+"/"+c.n;h.append(cnt);card.append(h);
+    const arr=items.filter(i=>i.k===c.k).sort((a,b)=>a.t-b.t);
+    if(lok[c.k]===undefined)lok[c.k]=lsGet("lok:"+c.k);
+    const card=document.createElement("div");card.className="card";
+    const h=document.createElement("h2");h.append(document.createTextNode(c.t));
+    const cnt=document.createElement("span");cnt.className="cnt"+(arr.length>=c.n?" ok":"");cnt.textContent=arr.length+"/"+c.n;h.append(cnt);card.append(h);
     const p=document.createElement("p");p.textContent=c.d;card.append(p);
-    const th=document.createElement("div");th.className="th";
+    const rows=document.createElement("div");rows.className="rows";
     arr.forEach((it,i)=>{
-      const w=document.createElement("div"),im=document.createElement("img"),x=document.createElement("b");
-      im.src=it.url;x.textContent="×";x.onclick=()=>{URL.revokeObjectURL(it.url);arr.splice(i,1);render()};
-      w.append(im,x);th.append(w);
+      const r=document.createElement("div");r.className="row";
+      const im=document.createElement("img");im.src=url(it);
+      const tx=document.createElement("div");tx.textContent="Foto "+(i+1);
+      const sp=document.createElement("span");sp.textContent=it.tgl+" "+it.jam+" · "+it.lokasi;tx.append(sp);
+      const x=document.createElement("b");x.textContent="×";x.onclick=async()=>{await hapusId(it.id);render()};
+      r.append(im,tx,x);rows.append(r);
     });
-    card.append(th);
+    card.append(rows);
+    const lb=document.createElement("label");lb.className="f";lb.textContent="Lokasi foto berikutnya";
+    const li=document.createElement("input");li.type="text";li.className="lk";li.placeholder="contoh: kamar, teras, ruang tamu";li.value=lok[c.k];
+    const full=c.n>1&&arr.length>=c.n;
+    const b=document.createElement("button");b.className="sec";
+    b.textContent=full?"Foto sudah lengkap":(c.n===1&&arr.length?"Ganti foto":"Ambil foto");
+    const set=()=>{b.disabled=full||!(lok[c.k]||"").trim()};
+    li.oninput=()=>{lok[c.k]=li.value;set()};set();
     const inp=document.createElement("input");inp.type="file";inp.accept="image/*";inp.setAttribute("capture","user");inp.hidden=true;
     inp.onchange=async()=>{
-      const f=inp.files[0];if(!f)return;
+      const f=inp.files[0];inp.value="";if(!f)return;
+      const lk=(lok[c.k]||"").trim();if(!lk)return;
       try{
-        const blob=await keJpeg(f);
-        if(c.n===1&&arr.length){URL.revokeObjectURL(arr[0].url);arr.length=0}
-        arr.push({blob,url:URL.createObjectURL(blob)});
+        const blob=await keJpeg(f),d=new Date();
+        if(c.n===1)for(const o of arr)await hapusId(o.id);
+        await simpan({id:c.k+"-"+d.getTime(),k:c.k,t:d.getTime(),tgl:d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate()),jam:p2(d.getHours())+":"+p2(d.getMinutes()),lokasi:lk,blob});
+        lsSet("lok:"+c.k,lk);$("msg").textContent="";
       }catch(e){$("msg").textContent="Foto tidak dapat dibaca, coba ambil lagi."}
       render();
     };
-    const b=document.createElement("button");b.className="sec";
-    b.textContent=arr.length>=c.n&&c.n>1?"Foto sudah lengkap":(c.n===1&&arr.length?"Ganti foto":"Ambil foto");
-    b.disabled=c.n>1&&arr.length>=c.n;
     b.onclick=()=>inp.click();
-    card.append(b,inp);box.append(card);
+    card.append(lb,li,b,inp);box.append(card);
   });
   cek();
 }
@@ -106,19 +124,21 @@ async function keJpeg(file){
   cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
   return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(),"image/jpeg",0.92));
 }
-
-function cek(){
-  const lengkap=data.referensi.length>=1&&data.normal.length>=1&&data.redup.length>=1&&data.masker.length>=1;
-  $("unduh").disabled=!(nm().length>=2&&$("setuju").checked&&lengkap);
-}
-$("nama").oninput=cek;$("setuju").onchange=cek;
+const n_=k=>items.filter(i=>i.k===k).length;
+function cek(){$("unduh").disabled=!(nm().length>=2&&$("setuju").checked&&KOND.every(c=>n_(c.k)>=1))}
+$("nama").oninput=()=>{lsSet("nama",$("nama").value);cek()};
+$("setuju").onchange=()=>{lsSet("setuju",$("setuju").checked?"1":"0");cek()};
 
 $("unduh").onclick=async()=>{
   const n=nm(),msg=$("msg");msg.textContent="Menyiapkan ZIP…";
   try{
-    const zip=new JSZip();
-    zip.file("referensi/"+n+".jpg",data.referensi[0].blob);
-    ["normal","redup","masker"].forEach(k=>data[k].forEach((it,i)=>zip.file(k+"/"+n+"_"+(i+1)+".jpg",it.blob)));
+    const zip=new JSZip(),q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+    let csv="berkas,anggota,kondisi,tanggal,jam,lokasi\n";
+    KOND.forEach(c=>items.filter(i=>i.k===c.k).sort((a,b)=>a.t-b.t).forEach((it,i)=>{
+      const f=c.k==="referensi"?"referensi/"+n+".jpg":c.k+"/"+n+"_"+(i+1)+".jpg";
+      zip.file(f,it.blob);csv+=[f,n,c.k,it.tgl,it.jam,q(it.lokasi)].join(",")+"\n";
+    }));
+    zip.file("metadata.csv","\uFEFF"+csv);
     const blob=await zip.generateAsync({type:"blob"});
     const dl=window.claude?await window.claude.use("downloads"):null;
     if(!dl){msg.textContent="Unduhan tidak tersedia di tampilan ini. Buka tautan ini di browser HP (Chrome atau Safari).";return}
@@ -126,5 +146,20 @@ $("unduh").onclick=async()=>{
     msg.textContent="ZIP tersimpan. Sekarang kirim berkasnya ke ketua kelompok.";
   }catch(e){msg.textContent=e&&e.code==="declined"?"Unduhan dibatalkan.":"Gagal membuat ZIP, coba lagi."}
 };
-render();
+
+let yakin=false;
+$("hapus").onclick=async()=>{
+  const t="Hapus semua foto di HP ini";
+  if(!yakin){yakin=true;$("hapus").textContent="Yakin? Klik sekali lagi";setTimeout(()=>{yakin=false;$("hapus").textContent=t},4000);return}
+  yakin=false;$("hapus").textContent=t;
+  for(const it of [...items])await hapusId(it.id);
+  $("msg").textContent="Semua foto di HP ini sudah dihapus.";render();
+};
+
+(async()=>{
+  $("nama").value=lsGet("nama");$("setuju").checked=lsGet("setuju")==="1";
+  db=await bukaDB();
+  if(db){try{items=await rq(st("readonly").getAll())}catch(e){items=[]}}
+  render();
+})();
 </script></body></html>
